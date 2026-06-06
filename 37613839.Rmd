@@ -1,0 +1,426 @@
+---
+title: "MATH6191: Take-Home Coursework Answer Sheet"
+output:
+  html_document:
+    df_print: paged
+  pdf_document:
+    extra_dependencies: bm, amssymb, amsmath
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
+
+## Question 1
+
+### Part (a)
+
+<!-- Write your function for Q1 (a) in the code chunk below: -->
+
+```{r Q1a}
+euc_norm <- function(x) {
+  # Computes the Euclidean norm of a numeric vector
+  
+  sum_of_squares <- sum(x^2)  # compute sum of squared components
+  x_norm <- sqrt(sum_of_squares)  # take square root to obtain Euclidean norm
+  
+  return(x_norm)
+}
+```
+
+
+
+
+### Part (b)
+
+<!-- Write your function for Q1 (b) in the code chunk below: -->
+
+```{r Q1b}
+dist_mat <- function(X) {
+  # Computes the pairwise Euclidean distance matrix for the rows of X
+  
+  n <- nrow(X)  # number of observations
+  d_mat <- matrix(0, nrow = n, ncol = n)  # initialize n×n matrix of zeros
+  
+  #loop through matrix
+  for (i in 1:n) {
+    for (j in i:n) {
+      # difference between row i and row j
+      diff_vector <- X[i, ] - X[j, ]
+      
+      # compute Euclidean distance using euc_norm()
+      d_mat[i, j] <- euc_norm(diff_vector)
+      d_mat[j, i] <- euc_norm(diff_vector)
+    }
+  }
+  return(d_mat)
+}
+
+```
+
+
+### Part (c)
+
+<!-- Write your function for Q1 (c) in the code chunk below: -->
+
+```{r Q1c}
+
+cent_dist_mat <- function(d_mat) {
+  # Performs double-centering on a distance matrix
+  n <- nrow(d_mat)
+  # Compute row, column, and overall means
+  row_means <- rowMeans(d_mat)  
+  col_means <- colMeans(d_mat) 
+  grand_mean <- mean(d_mat)   
+
+  # Expand means to full matrices for vectorized computation
+  row_means_matrix <- matrix(row_means, nrow = n, ncol = n, byrow = FALSE)
+  col_means_matrix <- matrix(col_means, nrow = n, ncol = n, byrow = TRUE)
+  grand_mean_matrix <- matrix(grand_mean, nrow = n, ncol = n)
+  
+  # Apply double-centering formula
+  c_d_mat <- d_mat - row_means_matrix - col_means_matrix + grand_mean_matrix
+  
+  return(c_d_mat)
+}
+
+```
+
+
+
+
+### Part (d)
+
+<!-- Write your function for Q1 (d) in the code chunk below: -->
+
+```{r Q1d}
+
+dist_cov <- function(X, Y) {
+  # Computes the distance covariance between two multivariate datasets X and Y
+  
+  # Number of observations
+  n <- nrow(X)
+  
+  # Compute pairwise distance matrices
+  dist_X <- dist_mat(X)
+  dist_Y <- dist_mat(Y)
+
+  # Double-center both distance matrices
+  A <- cent_dist_mat(dist_X)
+  B <- cent_dist_mat(dist_Y)
+  
+  # Compute distance covariance
+  d_cov <- sqrt(sum(A * B) / (n^2))
+  
+  return(d_cov)
+  
+}
+
+```
+
+
+### Part (e)
+
+<!-- Write your function for Q1 (e) in the code chunk below: -->
+
+```{r Q1e}
+
+# Computes the distance correlation between two multivariate datasets X and Y
+dist_cor <- function(X, Y) {
+  
+  # cross distance covariance for X and Y
+  dist_cov_xy <- dist_cov(X, Y)
+  # auto distance covariance for X
+  dist_cov_xx <- dist_cov(X, X)
+  # auto distance covariance for Y
+  dist_cov_yy <- dist_cov(Y, Y)
+  
+  # compute the distance correlation
+  d_cor <- dist_cov_xy / sqrt(dist_cov_xx * dist_cov_yy)
+  
+  return(d_cor)
+}
+  
+```
+
+
+### Part (f)
+
+<!-- Write your code for Q1 (f) in the code chunk below: -->
+
+```{r Q1f}
+
+# Load test data
+test_data <- read.table("test_data.txt", header = TRUE)
+
+# Convert to matrices for distance correlation
+X_mat <- as.matrix(test_data$x)
+Y_mat <- as.matrix(test_data$y)
+
+# Compute distance correlation using dist_cor()
+dcor_estimate <- dist_cor(X_mat, Y_mat)
+# Compute Pearson correlation using cor()
+r_estimate <- cor(test_data$x, test_data$y)
+
+# Scatter Plot
+plot(test_data$x, test_data$y,
+     main = "Distance Correlation vs Pearson's Correlation",
+     xlab = "x",
+     ylab = "y",
+     pch = 18,
+     col = rgb(0,0.5, 0, 0.5)
+)
+
+# text labels
+text_d <- paste0("Distance Correlation (dCor): ", round(dcor_estimate,4))
+text_r <- paste0("Pearson's Correlation (r): ", round(r_estimate,4))
+
+legend("top", 
+       legend = c(text_d, text_r), 
+       bty = "n", 
+       cex = 1.0,
+       text.col = c("blue", "red"))
+```
+
+
+## Question 2
+
+### Part (a)
+
+<!-- Write your function for Q2 (a) in the code chunk below: -->
+
+```{r Q2a}
+haar_wavelet <- function(x, max_scale = NULL) {
+  n <- length(x)
+  J <- log2(n)  # Maximum possible number of scales
+  
+  # Check if length(x) is a power of 2
+  if (log2(n) %% 1 != 0) {
+    stop("The length of x is invalid: it should be an exact power of 2.")
+  }
+  
+  # Handle max_scale argument
+  if (is.null(max_scale)) {
+    max_scale <- J
+  } else if (!(max_scale %in% 1:J) || max_scale != floor(max_scale)) {
+    warning("max_scale is invalid: should be an integer between 1 and log2(length(x)). Resetting max_scale = log2(length(x)).")
+    max_scale <- J
+  }
+  
+  # Initialise lists to store detail and smooth coefficients
+  detail_list <- list()
+  smooth_list <- list()
+  
+  c_prev <- x
+  
+  # Compute detail (differences) and smooth (averages)
+  for (j in 1:max_scale) {
+    
+    n_j <- length(c_prev)
+    m <- n_j/2
+    
+    d_j <- numeric(m) # Detail coefficients
+    c_j <- numeric(m) # Smooth coefficients
+    
+    for (k in 1:m) {
+      d_j[k] <- (c_prev[2*k] - c_prev[2*k - 1]) / sqrt(2)
+      c_j[k] <- (c_prev[2*k] + c_prev[2*k - 1]) / sqrt(2)
+    }
+    
+    detail_list[[j]] <- d_j
+    smooth_list[[j]] <- c_j
+    
+    c_prev <- c_j
+  }
+  
+  # Output in list format
+  coef <- list(
+    detail = detail_list,
+    smooth = smooth_list
+  )
+  
+  return(coef)
+}
+
+```
+
+
+### Part (b)
+
+<!-- Write your function for Q2 (b) in the code chunk below: -->
+
+
+```{r Q2b}
+#plot haar function
+plot_haar <- function(haar_coef, type = "both", scale = NULL,
+                      layout = c("horizontal", "vertical"),
+                      col_detail = "darkgreen", col_smooth = "purple",
+                      max_points = 2000, point_cex = 0.6,
+                      lwd = 1.5, cex = 1, ...) {
+  
+  # Extract required components
+  layout <- match.arg(layout)
+  detail <- haar_coef$detail
+  smooth <- haar_coef$smooth
+  max_scale <- length(detail)
+
+  # Check input options
+  type <- match.arg(type, c("detail", "smooth", "both"))
+  if (!is.null(scale) && !(scale %in% 1:max_scale))
+    stop("Invalid scale.")
+  
+  scales <- if (is.null(scale)) 1:max_scale else scale
+
+  # Set layout for multiple panels
+  if (layout == "horizontal") {
+    if (type == "both" && is.null(scale)) {
+      par(mfrow = c(2, max_scale))
+    } else if (type == "both") {
+      par(mfrow = c(1, 2))
+    } else if (is.null(scale)) {
+      par(mfrow = c(1, max_scale))
+    } else {
+      par(mfrow = c(1, 1))
+    }
+  } else {
+    n_panels <- length(scales) * ifelse(type == "both", 2, 1)
+    par(mfcol = c(n_panels, 1), mar = c(2, 2, 2, 1))
+  }
+
+  # Plot a single set of coefficients
+  plot_panel <- function(values, j, label, col) {
+    k <- length(values)
+    t <- 2^j * ((1:k) - 1) + 2^(j - 1)   # Coefficient locations
+    
+    # Down sample in case of too many points
+    if (k > max_points) {
+      idx <- seq(1, k, length.out = max_points)
+      values <- values[idx]
+      t <- t[idx]
+    }
+
+    plot(t, values, type = "b", pch = 19, col = col,
+         main = paste(label, "coefficients, scale =", j),
+         xlab = "Time index", ylab = label,
+         lwd = lwd, cex = cex, ...)
+    points(t, values, pch = 19, col = col, cex = point_cex)
+  }
+
+  # Iterate through selected scales
+  for (j in scales) {
+    if (type %in% c("detail", "both"))
+      plot_panel(detail[[j]], j, "Detail", col_detail)
+    if (type %in% c("smooth", "both"))
+      plot_panel(smooth[[j]], j, "Smooth", col_smooth)
+  }
+
+  invisible(NULL)
+}
+
+
+```
+
+
+### Part (c)
+
+<!-- Write your function for Q2 (c) in the code chunk below: -->
+
+```{r Q2c}
+inv_haar_wavelet <- function(haar_coef) {
+  
+  #Extract detail and smooth coefficient lists
+  detail <- haar_coef$detail
+  smooth <- haar_coef$smooth
+  
+  # Number of scales
+  J <- length(detail)
+  
+  # Start from final-scale smooth coefficients (J)
+  c_j <- smooth[[J]]
+  
+  # reconstruct backwards from scale J down to scale 1
+  for (j in J:1) {
+    d_j <- detail[[j]]  # detail coefficients at scale j
+    m <- length(c_j)    # number of smooth coefficients at scale j
+    
+    #reconstructed vector at the next finer scale
+    c_prev <- numeric(2 * m)
+    
+    #Apply inverse Haar reconstruction formula
+    for (k in 1:m) {
+      c_prev[2*k - 1] <- (c_j[k] - d_j[k]) / sqrt(2)
+      c_prev[2*k]     <- (c_j[k] + d_j[k]) / sqrt(2)
+    }
+    
+    #Next iteration
+    c_j <- c_prev
+  }
+  
+  x_recon <- c_j
+  
+  # Returns the reconstructed data sequence. 
+  return(x_recon)
+}
+```
+
+
+
+### Part (d)
+
+<!-- Write your answer for Q2 (d) below. Add any code chunks and text descriptions where necessary in your answer. -->
+
+```{r Q2d - Part1 , fig.width=12, fig.height=18}
+
+# Load CElegans data
+data <- scan("CElegans.txt")
+
+#Select final 512 records
+x <- tail(data, 512)
+
+# Calculate Haar transform (defined in Q2a)
+haar_res <- haar_wavelet(x)
+
+# Plot all scales for both detail and smooth coefficients (2 rows x 9 columns = 18 plots)
+plot_haar(haar_res, type = "both",layout = "vertical")
+# Reset par()
+par(mfrow = c(1,1))
+
+```
+
+```{r Q2d Part2}
+#Plotting only Detail coefficients at scale 3
+plot_haar(haar_res, type = "detail", scale = 3)
+par(mfrow = c(1,1))
+
+```
+
+```{r Q2d Part3, fig.width=12, fig.height=18}
+#Plotting only Smooth coefficients
+plot_haar(haar_res, type = "smooth", layout="vertical",col_smooth = "orange", lwd = 3)
+par(mfrow = c(1,1))
+
+```
+
+```{r Q2d Part4}
+#Reconstructing the original data sequence 
+x_reconstructed <- inv_haar_wavelet(haar_res)
+
+#Verifying Reconstruction Accuracy
+all_equal_check <- all.equal(x, x_reconstructed) 
+max_abs_diff <- max(abs(x - x_reconstructed)) 
+cat("Result of all.equal(original, reconstructed):", all_equal_check, "\n")
+cat("Maximum absolute reconstruction error:", max_abs_diff, "\n")
+
+#Plot Original vs reconstructed  to visually confirm perfect reconstruction
+plot(x, type = "l", col = "red", lwd=3,
+     main = "Original vs Reconstructed CElegans Signal")
+lines(x_reconstructed, col = "green",lwd=1)
+legend("topleft", legend = c("Original", "Reconstructed"), 
+       col = c("red","green"), lty = c(3,1))
+
+# Since no information is discarded, the Haar transform is perfectly invertible
+
+```
